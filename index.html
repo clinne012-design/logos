@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="LOGOS"/>
+<meta name="theme-color" content="#080c10"/>
+<title>LOGOS · 自学监管系统</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23080c10'/%3E%3Ccircle cx='90' cy='90' r='60' fill='none' stroke='%234fc3f7' stroke-width='4'/%3E%3Ctext x='90' y='100' text-anchor='middle' font-family='Georgia' font-size='32' font-weight='900' fill='%234fc3f7'%3E%CE%9B%3C/text%3E%3C/svg%3E"/>
+<style>
+*{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+body{margin:0;padding:0;background:#080c10}
+#root{min-height:100vh}
+button{-webkit-user-select:none;user-select:none}
+*{-webkit-overflow-scrolling:touch}
+#splash{position:fixed;inset:0;background:#080c10;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;transition:opacity 0.4s}
+#splash .L{font-family:Georgia,serif;font-size:48px;font-weight:900;color:#4fc3f7;letter-spacing:0.3em}
+#splash .S{font-family:monospace;font-size:12px;color:#3a4a60;letter-spacing:0.15em;margin-top:12px}
+#splash .D{display:inline-block;width:8px;height:8px;background:#4fc3f7;border-radius:50%;margin:20px 4px 0;animation:bl 1s infinite}
+#splash .D:nth-child(2){animation-delay:0.2s}
+#splash .D:nth-child(3){animation-delay:0.4s}
+@keyframes bl{0%,100%{opacity:0.2}50%{opacity:1}}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;background:#1a2030;border-radius:2px;outline:none;cursor:pointer;width:100%}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:currentColor;cursor:pointer}
+textarea,input[type=number],input[type=text]{-webkit-appearance:none}
+</style>
+</head>
+<body>
+<div id="splash"><div class="L">LOGOS</div><div class="S">自学监管系统 · 载入中</div><div><span class="D"></span><span class="D"></span><span class="D"></span></div></div>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+
+const {useState,useEffect,useCallback,useRef}=React;
+const STORE_KEY="logos_v1";
+function loadData(){try{const r=localStorage.getItem(STORE_KEY);return r?JSON.parse(r):null;}catch{return null;}}
+function saveData(d){try{localStorage.setItem(STORE_KEY,JSON.stringify(d));}catch(e){}}
+function mkState(){return{phase:1,week:1,day:1,streak:0,longestStreak:0,lastActiveDate:null,phaseScores:{1:null,2:null,3:null,4:null},logs:[],weeklyReviews:[],flaws:[],totalSessions:0,totalWritingPieces:0};}
+const PH={
+  1:{name:"奠基阶段",en:"Foundation",color:"#4fc3f7",weeks:12,gateLabel:"节点一通关考核",gateDescription:"任意500字文章→15分钟还原完整论证骨架+找出最弱环节，AI逻辑法官无有效性漏洞",dailyTarget:90,writingTarget:400,skills:["形式逻辑","论证分析","谬误识别","概念精确","认识论基础"]},
+  2:{name:"扩展阶段",en:"Expansion",color:"#81c784",weeks:16,gateLabel:"节点二通关考核",gateDescription:"2500年思想史主干口述+1500字原典对话写作+AI哲学家模式无重大误解",dailyTarget:90,writingTarget:800,skills:["思想史脉络","原典精读","论证解剖","苏格拉底研讨","铁人论证"]},
+  3:{name:"深化阶段",en:"Deepening",color:"#ffb74d",weeks:16,gateLabel:"节点三通关考核",gateDescription:"科学哲学综合论证+专精方向研究级阅读+AI盲审评为可参与专业讨论",dailyTarget:120,writingTarget:1200,skills:["科学哲学","认知偏见识别","专精方向深读","元认知培养","跨域综合"]},
+  4:{name:"整合阶段",en:"Integration",color:"#ce93d8",weeks:20,gateLabel:"最终通关考核",gateDescription:"48h内完成3000字新议题论文+15000字原创论文通过AI答辩+个人思维体系可描述",dailyTarget:120,writingTarget:1500,skills:["独立研究","元认知精进","个人思维体系","综合判断力","原创性论证"]},
+};
+const AIM=[{id:"socratic",label:"苏格拉底",color:"#4fc3f7"},{id:"logic",label:"逻辑法官",color:"#ef5350"},{id:"devil",label:"最强对手",color:"#ff7043"},{id:"concept",label:"概念审计",color:"#ab47bc"},{id:"writing",label:"写作外科",color:"#26a69a"},{id:"review",label:"综合评委",color:"#ffa726"}];
+const FT=["隐含前提未追问","概念滑动/模糊","处理弱反驳而非强反驳","推论步骤无效","用文笔掩盖逻辑漏洞","循环论证","诉诸情感替代论证","没有预见主要反驳","定义前后不一致","证据质量不足","过度概括","其他"];
+const SD=[{key:"logic",label:"逻辑有效性",desc:"前提→结论推论是否有效"},{key:"evidence",label:"论据质量",desc:"支撑是否充分可信"},{key:"rebuttal",label:"反驳处理",desc:"是否认真处理最强反对"},{key:"concept",label:"概念精确",desc:"核心词汇是否有精确定义"},{key:"writing",label:"表达清晰",desc:"论证结构在文字中是否清晰"}];
+const GD=[{key:"a",label:"口头表达测试",desc:"能否不查资料口述本阶段核心知识框架"},{key:"b",label:"书面论证测试",desc:"能否按标准写出达标论证，AI无有效性漏洞"},{key:"c",label:"AI挑战测试",desc:"AI综合评委评分是否达标"},{key:"d",label:"反驳处理测试",desc:"能否处理AI提出的最强反驳"},{key:"e",label:"应用迁移测试",desc:"能否在新材料上独立运用所学工具"}];
+const DS=[{mode:"逻辑法官",focus:"论证有效性分析",prompt:"粘贴逻辑法官系统指令→提交今日论证短文"},{mode:"苏格拉底教授",focus:"追问隐含假设",prompt:"粘贴苏格拉底系统指令→提交今日阅读笔记"},{mode:"概念审计师",focus:"概念精确训练",prompt:"粘贴概念审计系统指令→重点审查核心词汇"},{mode:"最强对手",focus:"铁人反驳训练",prompt:"粘贴魔鬼代言人指令→对上周论证发起最强攻击"},{mode:"写作外科医生",focus:"论证结构解剖",prompt:"粘贴写作外科指令→解剖本周最佳论证文章"},{mode:"综合评委",focus:"全面评估",prompt:"粘贴综合评委指令→提交本周扩展版论证"},{mode:"反向苏格拉底",focus:"你来追问AI",prompt:"让AI捍卫一个你不同意的立场，你用苏格拉底方式追问"}];
+
+function todayStr(){return new Date().toISOString().slice(0,10);}
+function avg(a){return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):0;}
+function sc(n){return n>=80?"#81c784":n>=60?"#ffb74d":"#ef5350";}
+function pc(p){return PH[p]?.color||"#fff";}
+
+// ── STYLES ──
+const S={
+  root:{background:"#080c10",minHeight:"100vh",color:"#e8e8e8",fontFamily:"'Courier New',Courier,monospace",WebkitTextSizeAdjust:"100%"},
+  hdr:{background:"#0a0e14",borderBottom:"1px solid #1a2030",padding:"10px 16px",display:"flex",justifyContent:"space-between",alignItems:"center",paddingTop:"max(10px,env(safe-area-inset-top))"},
+  nav:{background:"#090d13",borderBottom:"1px solid #141c28",display:"flex",overflowX:"auto",WebkitOverflowScrolling:"touch"},
+  nb:{padding:"12px 13px",fontSize:11,color:"#3a4a60",cursor:"pointer",border:"none",background:"none",borderBottom:"2px solid transparent",whiteSpace:"nowrap",letterSpacing:"0.04em",flexShrink:0},
+  nba:{color:"#4fc3f7",borderBottomColor:"#4fc3f7",background:"rgba(79,195,247,0.04)"},
+  main:{padding:"14px 14px 60px",maxWidth:760,margin:"0 auto"},
+  g2:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,margin:"10px 0"},
+  card:{background:"#0c1118",border:"1px solid",padding:"12px",borderRadius:4},
+  tag:{border:"1px solid #2a3a50",padding:"3px 9px",borderRadius:20,fontSize:11,color:"#4a6a8a",letterSpacing:"0.02em",background:"transparent"},
+  inp:{width:"100%",background:"#0a0e14",border:"1px solid #1a2a40",color:"#e8e8e8",padding:"8px 10px",fontSize:14,fontFamily:"inherit",borderRadius:3,outline:"none",boxSizing:"border-box"},
+  btn:{background:"rgba(79,195,247,0.1)",border:"1px solid #4fc3f7",color:"#4fc3f7",padding:"8px 14px",borderRadius:3,cursor:"pointer",fontSize:12,fontFamily:"inherit",letterSpacing:"0.04em"},
+  bto:{background:"transparent",border:"1px solid #2a3a50",color:"#5a7a9a",padding:"8px 14px",borderRadius:3,cursor:"pointer",fontSize:12,fontFamily:"inherit"},
+  bmi:{background:"transparent",border:"1px solid #81c78466",color:"#81c784",padding:"4px 8px",borderRadius:3,cursor:"pointer",fontSize:11,fontFamily:"inherit"},
+  ov:{position:"fixed",inset:0,background:"rgba(0,0,0,0.88)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16},
+  mb:{background:"#0c1118",border:"1px solid #1a2a40",borderRadius:6,width:"100%",maxWidth:520,maxHeight:"88vh",display:"flex",flexDirection:"column"},
+  mh:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 16px",borderBottom:"1px solid #141c28",flexShrink:0},
+  mbo:{padding:"16px",overflowY:"auto",flex:1,WebkitOverflowScrolling:"touch"},
+  cb:{background:"none",border:"none",color:"#4a6a8a",cursor:"pointer",fontSize:18,fontFamily:"inherit",padding:"0 4px"},
+};
+
+// ── SHARED ──
+function Card({c,border,style}){return <div style={{...S.card,borderColor:border||"#1a2030",...style}}>{c}</div>;}
+function Lbl({t}){return <div style={{fontSize:10,letterSpacing:"0.1em",color:"#3a4a60",textTransform:"uppercase",marginBottom:4}}>{t}</div>;}
+function Mic({t,s}){return <span style={{fontSize:11,color:"#3a4a60",letterSpacing:"0.04em",...s}}>{t}</span>;}
+function VH({title,sub,btn}){return <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}}><div><div style={{fontSize:20,fontWeight:700,color:"#e8e8e8",marginBottom:3}}>{title}</div><div style={{fontSize:12,color:"#3a4a60"}}>{sub}</div></div><div>{btn}</div></div>;}
+function Empty({t}){return <div style={{color:"#2a3a50",fontSize:13,textAlign:"center",padding:"40px 0",fontStyle:"italic"}}>{t}</div>;}
+function Fld({label,c}){return <div style={{marginBottom:12}}><div style={{fontSize:11,color:"#5a7a9a",letterSpacing:"0.06em",textTransform:"uppercase",marginBottom:5}}>{label}</div>{c}</div>;}
+function Btn({t,onClick,style,children}){return <button onClick={onClick} style={{...S.btn,...style}}>{t||children}</button>;}
+function Bto({t,onClick,style,children}){return <button onClick={onClick} style={{...S.bto,...style}}>{t||children}</button>;}
+function Mdl({title,children,onClose}){return <div style={S.ov} onClick={e=>{if(e.target===e.currentTarget)onClose();}}><div style={S.mb}><div style={S.mh}><span style={{fontWeight:700,fontSize:15}}>{title}</span><button style={S.cb} onClick={onClose}>✕</button></div><div style={S.mbo}>{children}</div></div></div>;}
+function Spk({vals}){
+  if(!vals||!vals.length)return null;
+  const mx=Math.max(...vals,100),h=36,w=100;
+  if(vals.length===1)return <svg width={w} height={h} style={{marginTop:6,display:"block"}}><circle cx={w/2} cy={h-(vals[0]/mx)*h} r="3" fill="#4fc3f7"/></svg>;
+  const pts=vals.map((v,i)=>((i/(vals.length-1))*w)+","+(h-(v/mx)*h)).join(" ");
+  return <svg width={w} height={h} style={{marginTop:6,display:"block"}}><polyline points={pts} fill="none" stroke="#4fc3f7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>{vals.map((v,i)=><circle key={i} cx={(i/(vals.length-1))*w} cy={h-(v/mx)*h} r="3" fill="#4fc3f7"/>)}</svg>;
+}
+
+// ── APP ──
+function App(){
+  const [st,setSt]=useState(()=>loadData()||mkState());
+  const [view,setView]=useState("dashboard");
+  const [modal,setModal]=useState(null);
+  const timer=useRef(null);
+  useEffect(()=>{clearTimeout(timer.current);timer.current=setTimeout(()=>saveData(st),300);},[st]);
+  const upd=useCallback(fn=>setSt(p=>typeof fn==="function"?fn({...p}):{...p,...fn}),[]);
+  const ph=PH[st.phase];
+  const tl=st.logs.some(l=>l.date===todayStr());
+  const rl=[...st.logs].reverse().slice(0,30);
+  const wl=st.logs.filter(l=>l.week===st.week&&l.phase===st.phase);
+  const as=wl.length?avg(wl.map(l=>avg(SD.map(d=>l.scores[d.key]||0)))):null;
+  return(
+    <div style={S.root}>
+      <header style={S.hdr}>
+        <div style={{display:"flex",alignItems:"baseline",gap:10}}>
+          <span style={{fontSize:20,fontWeight:900,letterSpacing:"0.2em",color:"#4fc3f7"}}>LOGOS</span>
+          <span style={{fontSize:10,color:"#3a4a60"}}>自学监管</span>
+        </div>
+        <div style={{display:"flex",gap:10,alignItems:"center"}}>
+          <span style={{fontSize:12,color:"#5a7a9a"}}><span style={{color:pc(st.phase),fontWeight:700}}>P{st.phase}</span> W{st.week} D{st.day}</span>
+          <span style={{fontSize:12,color:st.streak>=7?"#ffd54f":"#4a5a70",border:"1px solid",borderColor:st.streak>=7?"#ffd54f44":"#2a3a50",padding:"3px 8px",borderRadius:20}}>🔥{st.streak}</span>
+        </div>
+      </header>
+      <nav style={S.nav}>
+        {[["dashboard","仪表盘"],["log","日志"],["weekly","周复盘"],["flaws","缺陷"],["gate","考核"],["history","历史"]].map(([id,lb])=>(
+          <button key={id} style={{...S.nb,...(view===id?S.nba:{})}} onClick={()=>setView(id)}>{lb}</button>
+        ))}
+      </nav>
+      <main style={S.main}>
+        {view==="dashboard"&&<Dash st={st} upd={upd} ph={ph} tl={tl} as={as} wl={wl} rl={rl} setModal={setModal} setView={setView}/>}
+        {view==="log"&&<LogV st={st} setModal={setModal} rl={rl}/>}
+        {view==="weekly"&&<WkV st={st} upd={upd} setModal={setModal}/>}
+        {view==="flaws"&&<FlV st={st} upd={upd} setModal={setModal}/>}
+        {view==="gate"&&<GtV st={st} upd={upd} setModal={setModal}/>}
+        {view==="history"&&<HsV st={st}/>}
+      </main>
+      {modal==="newlog"&&<NLMdl st={st} upd={upd} onClose={()=>setModal(null)}/>}
+      {modal==="weeklyreview"&&<WRMdl st={st} upd={upd} onClose={()=>setModal(null)}/>}
+      {modal==="flaw"&&<FLMdl upd={upd} onClose={()=>setModal(null)}/>}
+      {modal==="gate"&&<GTMdl st={st} upd={upd} onClose={()=>setModal(null)}/>}
+    </div>
+  );
+}
+
+// ── DASHBOARD ──
+function Dash({st,upd,ph,tl,as,wl,rl,setModal,setView}){
+  const pg=Math.min(100,Math.round((st.week/ph.weeks)*100));
+  const uf=st.flaws.filter(f=>!f.resolved).length;
+  const sh=rl.slice(0,7).map(l=>avg(SD.map(d=>l.scores[d.key]||0)));
+  const rec=DS[(st.day-1)%7];
+  return(
+    <div>
+      <Card border={pc(st.phase)} c={<div>
+        <Lbl t="当前阶段"/>
+        <div style={{display:"flex",alignItems:"baseline",gap:8,margin:"6px 0 10px"}}>
+          <span style={{fontSize:24,fontWeight:900,color:pc(st.phase)}}>Phase {st.phase}</span>
+          <span style={{fontSize:16,color:"#aaa"}}>{ph.name}</span>
+        </div>
+        <div style={{background:"#1a2030",height:4,borderRadius:2,overflow:"hidden"}}>
+          <div style={{height:"100%",width:pg+"%",background:pc(st.phase),borderRadius:2,transition:"width 0.5s"}}/>
+        </div>
+        <div style={{display:"flex",justifyContent:"space-between",marginTop:5}}>
+          <Mic t={"第"+st.week+"周 / 共"+ph.weeks+"周"}/><Mic t={pg+"%"}/>
+        </div>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
+          {ph.skills.map(s=><span key={s} style={{...S.tag,borderColor:pc(st.phase)+"44"}}>{s}</span>)}
+        </div>
+      </div>}/>
+      <div style={S.g2}>
+        <Card border={tl?"#81c784":"#ef5350"} c={<div>
+          <Lbl t="今日状态"/>
+          <div style={{fontSize:30,margin:"6px 0"}}>{tl?"✓":"○"}</div>
+          <div style={{fontSize:13,color:tl?"#81c784":"#ef5350",fontWeight:600}}>{tl?"已完成":"未记录"}</div>
+          <Mic t={"目标 "+ph.dailyTarget+"min · "+ph.writingTarget+"字"}/>
+          {!tl&&<Btn t="＋ 记录" onClick={()=>setModal("newlog")} style={{marginTop:8,display:"block"}}/>}
+        </div>}/>
+        <Card c={<div>
+          <Lbl t="连续天数"/>
+          <div style={{fontSize:40,fontWeight:900,color:st.streak>=7?"#ffd54f":"#fff",margin:"6px 0"}}>{st.streak}</div>
+          <Mic t={"最长 "+st.longestStreak+" 天"}/>
+          <div style={{display:"flex",gap:3,marginTop:8,flexWrap:"wrap"}}>
+            {[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));const ds=d.toISOString().slice(0,10);const ok=st.logs.some(l=>l.date===ds);return <span key={i} style={{width:16,height:16,background:ok?"#ffd54f":"#1e1e1e",border:"1px solid #333",borderRadius:2,display:"inline-block"}}/>;} )}
+          </div>
+        </div>}/>
+        <Card c={<div>
+          <Lbl t="本周均分"/>
+          <div style={{fontSize:40,fontWeight:900,color:sc(as||0),margin:"6px 0"}}>{as!==null?as:"—"}</div>
+          <Mic t={wl.length+" 次训练"}/>
+          <Spk vals={sh}/>
+        </div>}/>
+        <Card c={<div>
+          <Lbl t="快捷操作"/>
+          <div style={{display:"flex",flexDirection:"column",gap:6,marginTop:6}}>
+            <Bto t="＋ 记录训练" onClick={()=>setModal("newlog")}/>
+            <Bto t="📋 周度复盘" onClick={()=>setModal("weeklyreview")}/>
+            <Bto t="⚠ 记录缺陷" onClick={()=>setModal("flaw")}/>
+            <Bto t="🎯 节点考核" onClick={()=>setModal("gate")}/>
+          </div>
+        </div>}/>
+      </div>
+      {uf>0&&<Card border="#ff7043" style={{marginTop:10}} c={<div>
+        <Lbl t="⚠ 未解决缺陷"/>
+        <div style={{fontSize:20,color:"#ff7043",fontWeight:700}}>{uf} 个待解决</div>
+        <Bto t="查看缺陷档案 →" onClick={()=>setView("flaws")} style={{marginTop:6}}/>
+      </div>}/>}
+      {st.week>=ph.weeks-1&&!st.phaseScores[st.phase]&&<Card border="#ffd54f" style={{marginTop:10}} c={<div>
+        <Lbl t="🎯 节点考核提醒"/>
+        <div style={{fontSize:12,color:"#ffd54f",margin:"4px 0",lineHeight:1.5}}>{ph.gateDescription}</div>
+        <Btn t="开始考核" onClick={()=>setModal("gate")} style={{marginTop:6}}/>
+      </div>}/>}
+      <Card style={{marginTop:10,background:"#0a0e16"}} c={<div>
+        <Lbl t="今日推荐 AI 模式"/>
+        <div style={{marginTop:8}}>
+          <div style={{fontSize:17,fontWeight:700,color:"#4fc3f7"}}>{rec.mode}</div>
+          <div style={{fontSize:13,color:"#888",marginTop:2}}>焦点：{rec.focus}</div>
+          <div style={{fontSize:12,color:"#3a5a70",marginTop:6,lineHeight:1.6}}>{rec.prompt}</div>
+        </div>
+      </div>}/>
+    </div>
+  );
+}
+
+// ── LOG ──
+function LogV({st,setModal,rl}){
+  return <div>
+    <VH title="训练日志" sub={"共 "+st.logs.length+" 次 · "+st.totalWritingPieces+" 篇论证"} btn={<Btn t="＋ 新增" onClick={()=>setModal("newlog")}/>}/>
+    {rl.length===0?<Empty t="暂无记录，点击新增开始第一次训练。"/>:rl.map(l=><LC key={l.id} l={l}/>)}
+  </div>;
+}
+function LC({l}){
+  const s=avg(SD.map(d=>l.scores[d.key]||0));
+  return <Card border={sc(s)+"55"} style={{marginBottom:10}} c={<div>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+      <div><span style={{fontWeight:700,fontSize:13}}>{l.date}</span><Mic t={" P"+l.phase+" W"+l.week+" D"+l.day} s={{marginLeft:8}}/></div>
+      <span style={{fontSize:24,fontWeight:900,color:sc(s)}}>{s}</span>
+    </div>
+    <div style={{display:"flex",gap:10,marginTop:8,flexWrap:"wrap"}}>
+      {SD.map(d=><div key={d.key} style={{textAlign:"center"}}><div style={{fontSize:13,fontWeight:700,color:sc(l.scores[d.key]||0)}}>{l.scores[d.key]||0}</div><Mic t={d.label} s={{fontSize:10}}/></div>)}
+    </div>
+    <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>
+      {(l.aiModes||[]).map(m=>{const md=AIM.find(a=>a.id===m);return <span key={m} style={{...S.tag,borderColor:md?.color||"#555",color:md?.color||"#aaa"}}>{md?.label||m}</span>;})}
+    </div>
+    {l.notes&&<Mic t={(l.notes.slice(0,100)+(l.notes.length>100?"…":""))} s={{marginTop:6,color:"#666",fontStyle:"italic",display:"block"}}/>}
+    <div style={{display:"flex",gap:12,marginTop:6}}>
+      <Mic t={"⏱ "+l.minutes+"min"}/><Mic t={"✍ "+l.words+"字"}/><Mic t={l.passed?"✓达标":"✗未达标"} s={{color:l.passed?"#81c784":"#ef5350"}}/>
+    </div>
+  </div>}/>;
+}
+
+// ── WEEKLY ──
+function WkV({st,upd,setModal}){
+  const rv=[...st.weeklyReviews].reverse();
+  return <div>
+    <VH title="周度复盘" sub="每周末强制进行" btn={<Btn t="＋ 新建" onClick={()=>setModal("weeklyreview")}/>}/>
+    <Card border="#ffd54f33" style={{marginBottom:14}} c={<div>
+      <Lbl t="复盘五步法"/>
+      {["① 回顾7次日志，计算均分","② 列出AI最频繁指出的2-3个弱点","③ 对比上周：哪些解决了？哪些仍存在？","④ 给下周设定唯一改进目标","⑤ 裁定：通过/重复/需强化"].map((s,i)=><div key={i} style={{fontSize:13,color:"#888",padding:"3px 0"}}>{s}</div>)}
+    </div>}/>
+    {rv.length===0?<Empty t="暂无复盘记录，每周结束后点击新建。"/>:rv.map((r,i)=><WC key={i} r={r}/>)}
+  </div>;
+}
+function WC({r}){
+  const vc=r.verdict==="通过"?"#81c784":r.verdict==="重复"?"#ffb74d":"#ef5350";
+  return <Card border={vc+"44"} style={{marginBottom:10}} c={<div>
+    <div style={{display:"flex",justifyContent:"space-between"}}>
+      <div><span style={{fontWeight:700}}>P{r.phase} 第{r.week}周</span><Mic t={" "+r.date} s={{marginLeft:8}}/></div>
+      <div style={{textAlign:"right"}}><div style={{fontSize:22,fontWeight:900,color:sc(r.avgScore)}}>{r.avgScore}</div><span style={{color:vc,fontWeight:700,fontSize:13}}>{r.verdict}</span></div>
+    </div>
+    {r.strengths&&<div style={{fontSize:13,color:"#81c784",marginTop:6}}>✓ {r.strengths}</div>}
+    {r.weaknesses&&<div style={{fontSize:13,color:"#ef5350",marginTop:4}}>✗ {r.weaknesses}</div>}
+    {r.nextGoal&&<div style={{fontSize:13,color:"#ffd54f",marginTop:4}}>→ {r.nextGoal}</div>}
+  </div>}/>;
+}
+
+// ── FLAWS ──
+function FlV({st,upd,setModal}){
+  const un=st.flaws.filter(f=>!f.resolved),rv=st.flaws.filter(f=>f.resolved);
+  const fm={};st.flaws.forEach(f=>{fm[f.type]=(fm[f.type]||0)+1;});
+  const tf=Object.entries(fm).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  return <div>
+    <VH title="思维缺陷档案" sub="记录并追踪你反复出现的思维弱点" btn={<Btn t="＋ 记录" onClick={()=>setModal("flaw")}/>}/>
+    {tf.length>0&&<Card border="#ef535055" style={{marginBottom:14}} c={<div>
+      <Lbl t="🎯 高频缺陷 Top 3"/>
+      {tf.map(([t,c])=><div key={t} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid #1e1e1e"}}><span style={{fontSize:13,color:"#ddd"}}>{t}</span><span style={{fontSize:13,color:"#ef5350",fontWeight:700}}>{c}次</span></div>)}
+    </div>}/>}
+    {un.length>0&&<div style={{marginBottom:16}}><div style={{fontSize:12,letterSpacing:"0.08em",color:"#ef5350",marginBottom:8,textTransform:"uppercase"}}>未解决 ({un.length})</div>{un.map(f=><FCard key={f.id} f={f} upd={upd}/>)}</div>}
+    {rv.length>0&&<div><div style={{fontSize:12,letterSpacing:"0.08em",color:"#81c784",marginBottom:8,textTransform:"uppercase"}}>已解决 ({rv.length})</div>{rv.map(f=><FCard key={f.id} f={f} upd={upd} resolved/>)}</div>}
+    {st.flaws.length===0&&<Empty t="暂无缺陷记录。每次AI训练后记录具体思维弱点。"/>}
+  </div>;
+}
+function FCard({f,upd,resolved}){
+  return <Card border={resolved?"#81c78444":"#ef535044"} style={{marginBottom:8,opacity:resolved?0.65:1}} c={<div>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+      <div style={{flex:1}}>
+        <span style={{...S.tag,borderColor:"#ef535066",color:"#ef5350",display:"inline-block",marginBottom:4}}>{f.type}</span>
+        <div style={{fontSize:13,color:"#ccc",marginTop:4,lineHeight:1.5}}>{f.description}</div>
+        <Mic t={f.date}/>
+      </div>
+      {!resolved&&<button style={{...S.bmi,marginLeft:10,flexShrink:0}} onClick={()=>upd(s=>({...s,flaws:s.flaws.map(x=>x.id===f.id?{...x,resolved:true}:x)}))}>解决</button>}
+    </div>
+  </div>}/>;
+}
+
+// ── GATE ──
+function GtV({st,upd,setModal}){
+  return <div>
+    <VH title="节点考核" sub="通过考核才能进入下一阶段"/>
+    {[1,2,3,4].map(p=>{
+      const ph=PH[p],scr=st.phaseScores[p],iC=p===st.phase,iL=p>st.phase;
+      return <Card key={p} border={scr?sc(scr):iC?pc(p):"#1a1a1a"} style={{marginBottom:12,opacity:iL?0.35:1}} c={<div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+          <div style={{flex:1}}>
+            <span style={{color:pc(p),fontWeight:700,fontSize:15}}>Phase {p} · {ph.name}</span>
+            <div style={{fontSize:11,color:"#555",marginTop:2}}>{ph.gateLabel}</div>
+            <div style={{fontSize:12,color:"#666",marginTop:6,lineHeight:1.6}}>{ph.gateDescription}</div>
+          </div>
+          <div style={{textAlign:"center",marginLeft:12,flexShrink:0}}>
+            {scr?<><div style={{fontSize:26,fontWeight:900,color:sc(scr)}}>{scr}</div><div style={{fontSize:11,color:scr>=75?"#81c784":"#ef5350"}}>{scr>=75?"通过":"未过"}</div></>:<div style={{fontSize:12,color:"#444"}}>{iL?"锁定":"待考"}</div>}
+          </div>
+        </div>
+        {iC&&<Btn t={scr?"重新考核":"开始考核"} onClick={()=>setModal("gate")} style={{marginTop:8}}/>}
+      </div>}/>;
+    })}
+  </div>;
+}
+
+// ── HISTORY ──
+function HsV({st}){
+  const wm={};
+  st.logs.forEach(l=>{const k="P"+l.phase+"W"+l.week;if(!wm[k])wm[k]=[];wm[k].push(avg(SD.map(d=>l.scores[d.key]||0)));});
+  const we=Object.entries(wm).map(([k,v])=>({key:k,a:avg(v)}));
+  return <div>
+    <VH title="历史记录" sub="全部训练数据"/>
+    <div style={S.g2}>
+      {[{t:"总训练次数",v:st.totalSessions,c:"#4fc3f7"},{t:"总论证产出",v:st.totalWritingPieces,c:"#81c784"},{t:"最长连续",v:st.longestStreak,c:"#ffd54f"},{t:"已解决缺陷",v:st.flaws.filter(f=>f.resolved).length,c:"#ce93d8"}].map(({t,v,c})=>(
+        <Card key={t} c={<div><Lbl t={t}/><div style={{fontSize:38,fontWeight:900,color:c,margin:"6px 0"}}>{v}</div></div>}/>
+      ))}
+    </div>
+    {we.length>0&&<Card style={{marginTop:12}} c={<div>
+      <Lbl t="各周均分"/>
+      <div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:10,alignItems:"flex-end"}}>
+        {we.map(({key,a})=><div key={key} style={{textAlign:"center",minWidth:30}}><div style={{width:26,height:Math.max(4,a*0.44),background:sc(a),borderRadius:2,margin:"0 auto"}}/><div style={{fontSize:9,color:"#444",marginTop:2}}>{key}</div><div style={{fontSize:9,color:sc(a)}}>{a}</div></div>)}
+      </div>
+    </div>}/>}
+  </div>;
+}
+
+// ── MODALS ──
+function NLMdl({st,upd,onClose}){
+  const ph=PH[st.phase];
+  const [sc2,setSc]=useState({logic:70,evidence:70,rebuttal:70,concept:70,writing:70});
+  const [am,setAm]=useState([]);
+  const [min,setMin]=useState(ph.dailyTarget);
+  const [wds,setWds]=useState(ph.writingTarget);
+  const [nt,setNt]=useState("");
+  const ov=avg(Object.values(sc2));
+  const ok=min>=ph.dailyTarget*0.8&&wds>=ph.writingTarget*0.8&&ov>=60;
+  function sub(){
+    const log={id:Date.now(),date:todayStr(),phase:st.phase,week:st.week,day:st.day,scores:{...sc2},aiModes:am,minutes:min,words:wds,notes:nt,passed:ok};
+    const yd=new Date();yd.setDate(yd.getDate()-1);const yds=yd.toISOString().slice(0,10);
+    const ns=st.lastActiveDate===yds?st.streak+1:st.lastActiveDate===todayStr()?st.streak:1;
+    upd(s=>({...s,logs:[...s.logs,log],totalSessions:s.totalSessions+1,totalWritingPieces:s.totalWritingPieces+1,streak:ns,longestStreak:Math.max(s.longestStreak,ns),lastActiveDate:todayStr(),day:s.day+1}));
+    onClose();
+  }
+  return <Mdl title="记录今日训练" onClose={onClose}>
+    <div style={{display:"flex",gap:10,marginBottom:12}}>
+      <Fld label={"时长(分) 目标"+ph.dailyTarget} c={<input type="number" value={min} onChange={e=>setMin(+e.target.value)} style={S.inp}/>}/>
+      <Fld label={"字数 目标"+ph.writingTarget} c={<input type="number" value={wds} onChange={e=>setWds(+e.target.value)} style={S.inp}/>}/>
+    </div>
+    <Fld label="使用AI模式（多选）" c={<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:4}}>{AIM.map(m=><button key={m.id} onClick={()=>setAm(p=>p.includes(m.id)?p.filter(x=>x!==m.id):[...p,m.id])} style={{...S.tag,cursor:"pointer",borderColor:am.includes(m.id)?m.color:"#333",color:am.includes(m.id)?m.color:"#666",background:am.includes(m.id)?m.color+"22":"transparent"}}>{m.label}</button>)}</div>}/>
+    <Fld label="今日评分" c={<div>{SD.map(d=><div key={d.key} style={{marginBottom:8}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:12,color:"#888"}}>{d.label}</span><span style={{fontSize:12,fontWeight:700,color:sc(sc2[d.key])}}>{sc2[d.key]}</span></div><input type="range" min={0} max={100} value={sc2[d.key]} style={{accentColor:sc(sc2[d.key])}} onChange={e=>setSc(p=>({...p,[d.key]:+e.target.value}))}/></div>)}<div style={{textAlign:"center",fontSize:24,fontWeight:900,color:sc(ov)}}>{ov}</div></div>}/>
+    <Fld label="今日反思笔记" c={<textarea value={nt} onChange={e=>setNt(e.target.value)} rows={3} style={{...S.inp,resize:"vertical"}} placeholder="AI指出了…… 我的思维弱点在于…… 下次注意……"/>}/>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:8}}>
+      <span style={{fontSize:13,color:ok?"#81c784":"#ef5350",fontWeight:600}}>{ok?"✓ 达标":"✗ 未达标"}</span>
+      <div style={{display:"flex",gap:8}}><Bto t="取消" onClick={onClose}/><Btn t="保存" onClick={sub}/></div>
+    </div>
+  </Mdl>;
+}
+
+function WRMdl({st,upd,onClose}){
+  const wl=st.logs.filter(l=>l.week===st.week&&l.phase===st.phase);
+  const as=wl.length?avg(wl.map(l=>avg(SD.map(d=>l.scores[d.key]||0)))):0;
+  const [ss,setSs]=useState("");const [ws,setWs]=useState("");const [ng,setNg]=useState("");const [v,setV]=useState("通过");
+  function sub(){
+    const r={id:Date.now(),date:todayStr(),phase:st.phase,week:st.week,avgScore:as,strengths:ss,weaknesses:ws,nextGoal:ng,verdict:v};
+    upd(s=>{const b={...s,weeklyReviews:[...s.weeklyReviews,r],week:v==="重复"?s.week:s.week+1};if(v==="通过"&&s.week>=PH[s.phase].weeks)return{...b,week:1};return b;});
+    onClose();
+  }
+  return <Mdl title={"第"+st.week+"周复盘"} onClose={onClose}>
+    <Card style={{background:"#0a0e14",marginBottom:12}} c={<div style={{display:"flex",gap:20}}>
+      <div><Mic t="训练次数"/><div style={{fontSize:20,fontWeight:700,color:"#4fc3f7"}}>{wl.length}/7</div></div>
+      <div><Mic t="平均分"/><div style={{fontSize:20,fontWeight:700,color:sc(as)}}>{as}</div></div>
+    </div>}/>
+    <Fld label="本周亮点" c={<textarea value={ss} onChange={e=>setSs(e.target.value)} rows={2} style={{...S.inp,resize:"vertical"}} placeholder="这周我在…方面有明显进步"/>}/>
+    <Fld label="本周薄弱点" c={<textarea value={ws} onChange={e=>setWs(e.target.value)} rows={2} style={{...S.inp,resize:"vertical"}} placeholder="AI反复找到的问题是……"/>}/>
+    <Fld label="下周唯一目标" c={<input value={ng} onChange={e=>setNg(e.target.value)} style={S.inp} placeholder="下周我要重点训练……"/>}/>
+    <Fld label="本周评定" c={<div style={{display:"flex",gap:8,marginTop:4}}>{["通过","重复","需强化"].map(x=>{const vc=x==="通过"?"#81c784":x==="重复"?"#ffb74d":"#ef5350";return <button key={x} onClick={()=>setV(x)} style={{...S.tag,cursor:"pointer",borderColor:v===x?vc:"#333",color:v===x?vc:"#666",background:v===x?vc+"22":"transparent"}}>{x}</button>;})}
+    <Mic t="通过→进下周 重复→重做本周 需强化→继续但提高难度" s={{display:"block",marginTop:6}}/></div>}/>
+    <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:8}}><Bto t="取消" onClick={onClose}/><Btn t="保存复盘" onClick={sub}/></div>
+  </Mdl>;
+}
+
+function FLMdl({upd,onClose}){
+  const [tp,setTp]=useState(FT[0]);const [dc,setDc]=useState("");
+  function sub(){if(!dc.trim())return;upd(s=>({...s,flaws:[...s.flaws,{id:Date.now(),date:todayStr(),type:tp,description:dc,resolved:false}]}));onClose();}
+  return <Mdl title="记录思维缺陷" onClose={onClose}>
+    <Card style={{background:"#0a0e14",borderColor:"#ef535033",marginBottom:12}} c={<div><Mic t="记录要具体：不要写论证不够强，要写：在论证X时用了模糊词Y但没精确定义，导致Z依赖两种含义" s={{fontSize:12,color:"#666",lineHeight:1.6,display:"block"}}/></div>}/>
+    <Fld label="缺陷类型" c={<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:4}}>{FT.map(t=><button key={t} onClick={()=>setTp(t)} style={{...S.tag,cursor:"pointer",fontSize:11,borderColor:tp===t?"#ef5350":"#333",color:tp===t?"#ef5350":"#555",background:tp===t?"#ef535018":"transparent"}}>{t}</button>)}</div>}/>
+    <Fld label="具体描述" c={<textarea value={dc} onChange={e=>setDc(e.target.value)} rows={4} style={{...S.inp,resize:"vertical"}} placeholder="在写关于……的论证时，AI指出我……原因是……下次应该……"/>}/>
+    <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:8}}><Bto t="取消" onClick={onClose}/><button onClick={sub} style={{...S.btn,background:"#ef535022",borderColor:"#ef5350",color:"#ef5350"}}>记录缺陷</button></div>
+  </Mdl>;
+}
+
+function GTMdl({st,upd,onClose}){
+  const ph=PH[st.phase];
+  const [gs,setGs]=useState({a:70,b:70,c:70,d:70,e:70});const [ev,setEv]=useState("");
+  const tt=avg(Object.values(gs));const ok=tt>=75;
+  function sub(){upd(s=>{const ns={...s.phaseScores,[s.phase]:tt};const b={...s,phaseScores:ns};if(ok&&s.phase<4)return{...b,phase:s.phase+1,week:1};return b;});onClose();}
+  return <Mdl title={"Phase "+st.phase+" 通关考核"} onClose={onClose}>
+    <Card style={{background:"#0a0e14",borderColor:pc(st.phase)+"33",marginBottom:12}} c={<div><Mic t="考核标准" s={{display:"block",marginBottom:4}}/><div style={{fontSize:12,color:"#888",lineHeight:1.6}}>{ph.gateDescription}</div></div>}/>
+    {GD.map(d=><div key={d.key} style={{marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:12,color:"#aaa"}}>{d.label}</span><span style={{fontSize:12,fontWeight:700,color:sc(gs[d.key])}}>{gs[d.key]}</span></div><Mic t={d.desc} s={{display:"block",marginBottom:3}}/><input type="range" min={0} max={100} value={gs[d.key]} style={{accentColor:sc(gs[d.key])}} onChange={e=>setGs(p=>({...p,[d.key]:+e.target.value}))}/></div>)}
+    <div style={{textAlign:"center",margin:"12px 0"}}>
+      <div style={{fontSize:42,fontWeight:900,color:sc(tt)}}>{tt}</div>
+      <div style={{fontSize:14,color:ok?"#81c784":"#ef5350",fontWeight:600}}>{ok?"✓ 通关！进入 Phase "+(st.phase+1):"✗ 未达标（需≥75分）"}</div>
+      {!ok&&<Mic t="建议继续训练2-4周，强化最低分维度" s={{display:"block",marginTop:4}}/>}
+    </div>
+    <Fld label="考核证据" c={<textarea value={ev} onChange={e=>setEv(e.target.value)} rows={2} style={{...S.inp,resize:"vertical"}} placeholder="AI综合评委评价我……证明我能够……"/>}/>
+    <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:8}}><Bto t="取消" onClick={onClose}/><button onClick={sub} style={{...S.btn,borderColor:ok?"#81c784":"#ef5350",background:ok?"#81c78422":"#ef535022",color:ok?"#81c784":"#ef5350"}}>{ok?"确认通关":"记录（未通过）"}</button></div>
+  </Mdl>;
+}
+
+// ── BOOT ──
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+setTimeout(()=>{const s=document.getElementById("splash");if(s){s.style.opacity="0";setTimeout(()=>s.remove(),400);}},700);
+
+</script>
+</body>
+</html>
